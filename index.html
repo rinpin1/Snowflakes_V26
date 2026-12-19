@@ -219,7 +219,7 @@ button.danger{background:#e5484d;color:#fff;box-shadow:none;font-weight:700}
 <div class="toast" id="toast" aria-live="polite"></div>
 <div class="tip hide" id="tip"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
 /* ---------- geometry ---------- */
@@ -756,7 +756,26 @@ refresh();
       if(p.eventType==='INSERT'&&!known&&!isMine(it)){skyQueue.push(it);toast(it.name+'님의 눈꽃이 내려오고 있어요')}
     }
     updateCount();if(!$('gal').classList.contains('hide'))renderGallery();
-  }).subscribe();
+  }).subscribe(st=>{console.log('realtime:',st)});
+  const pull=async()=>{
+    if(document.hidden)return;
+    const r=await sb.from('flakes').select('*').order('created_at',{ascending:false}).limit(300);
+    if(r.error||!r.data)return;
+    const seen=new Set();let changed=false;
+    for(const row of r.data){
+      seen.add(row.id);const it=parse(row.id,row);if(!it)continue;
+      const k=items.get(row.id);
+      if(!k){items.set(it.id,it);changed=true;if(!isMine(it)){skyQueue.push(it);toast(it.name+'님의 눈꽃이 내려오고 있어요')}}
+      else if(k.name!==it.name){k.name=it.name;for(const f of flakes)if(f.id===k.id)f.name=it.name;changed=true}
+    }
+    const oldest=r.data.length?(Date.parse(r.data[r.data.length-1].created_at)||0):0;
+    for(const [id,it] of [...items]){
+      if(!seen.has(id)&&!it.local&&!String(id).startsWith('local-')&&it.createdAt>=oldest){items.delete(id);dropSky(id);smallCache.delete(id);wedgeCache.delete(id);changed=true}
+    }
+    if(changed){updateCount();if(!$('gal').classList.contains('hide'))renderGallery()}
+  };
+  setInterval(pull,15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 })();
 }
 </script>
